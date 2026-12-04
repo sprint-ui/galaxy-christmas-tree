@@ -1169,7 +1169,8 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (touches.size === 1) tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (touches.size > 1) return;
   }
-  dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId);
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 const endTouch = (e) => {
   if (e.pointerType !== 'touch') return;
