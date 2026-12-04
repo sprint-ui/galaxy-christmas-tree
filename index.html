@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>星河圣诞树 · Galaxy Christmas</title>
+<style>
+@font-face { font-family: "GreatVibes"; src: url("fonts/GreatVibes.woff2") format("woff2"); font-display: block; }
+:root {
+  --gold: #f6d88a;
+  --ice: #cfe6ff;
+  --glass: rgba(14, 22, 48, 0.42);
+  --line: rgba(190, 215, 255, 0.18);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #02030a; color: #e8f0ff;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; user-select: none; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+#c:active { cursor: grabbing; }
+
+.ui { transition: opacity .6s ease; }
+body.clean .ui { opacity: 0; pointer-events: none; }
+
+/* ---------- 左上标题 ---------- */
+#title { position: fixed; left: 44px; top: 34px; pointer-events: none; }
+#title h1 { font-family: "GreatVibes", cursive; font-weight: 400; font-size: 64px; line-height: 1;
+  color: #fff; letter-spacing: 1px;
+  text-shadow: 0 0 18px rgba(170, 210, 255, .65), 0 0 42px rgba(120, 160, 255, .35);
+  clip-path: inset(0 100% 0 0); }
+#title h1.show { animation: write 2.6s cubic-bezier(.6,.05,.3,1) forwards; }
+@keyframes write { to { clip-path: inset(0 -10% 0 0); } }
+#title .to { margin-top: 10px; font-size: 18px; letter-spacing: 2px; color: var(--gold);
+  text-shadow: 0 0 12px rgba(246, 216, 138, .5); opacity: 0; transition: opacity 1.4s 1.2s; }
+#title .wish { margin-top: 6px; font-size: 14px; letter-spacing: 1.5px; color: rgba(220, 232, 255, .78); opacity: 0; transition: opacity 1.4s 1.6s; }
+#title.on .to, #title.on .wish { opacity: 1; }
+#countdown { margin-top: 16px; display: flex; gap: 8px; opacity: 0; transition: opacity 1.4s 2s; }
+#title.on #countdown { opacity: 1; }
+#countdown .cell { min-width: 52px; padding: 7px 6px 5px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; }
+#countdown b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; }
+#countdown span { font-size: 10px; color: rgba(210, 225, 255, .6); letter-spacing: 1px; }
+#countdown .lab { align-self: center; font-size: 11px; color: rgba(210, 225, 255, .55); writing-mode: vertical-rl; letter-spacing: 3px; }
+
+/* ---------- 右侧手势说明 ---------- */
+#guide { position: fixed; right: 22px; top: 50%; transform: translateY(-50%); width: 168px;
+  padding: 14px 12px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+#guide h3 { font-size: 12px; font-weight: 600; letter-spacing: 2px; color: var(--gold); margin-bottom: 8px; }
+#guide .g { display: flex; align-items: center; gap: 9px; padding: 6px 6px; border-radius: 9px; font-size: 12px;
+  color: rgba(225, 235, 255, .82); transition: background .3s, color .3s, transform .3s; }
+#guide .g i { font-style: normal; font-size: 18px; width: 22px; text-align: center; }
+#guide .g small { display: block; font-size: 10px; color: rgba(200, 215, 255, .45); }
+#guide .g kbd { margin-left: auto; font: 10px ui-monospace, Menlo, monospace; color: rgba(200, 215, 255, .5);
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; }
+#guide .g.active { background: linear-gradient(90deg, rgba(246, 216, 138, .28), rgba(246, 216, 138, .04)); color: #fff; transform: translateX(-4px); }
+
+/* ---------- 右下摄像头 ---------- */
+#cam { position: fixed; right: 22px; bottom: 22px; width: 208px; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--line); background: rgba(5, 8, 20, .6); }
+#cam .view { position: relative; width: 100%; aspect-ratio: 4 / 3; }
+#cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#cam video { opacity: 0; }
+#cam .view { background: radial-gradient(ellipse at 50% 40%, rgba(40, 60, 120, .35), rgba(5, 8, 20, .9)); }
+#cam .bar { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; font-size: 11px; color: rgba(220, 232, 255, .75); }
+#cam .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #666; margin-right: 6px; vertical-align: 0; }
+#cam .dot.on { background: #5dff9a; box-shadow: 0 0 8px #5dff9a; }
+#cam .dot.wait { background: #ffc85d; box-shadow: 0 0 8px #ffc85d; }
+#gestureNow { font-size: 12px; color: var(--gold); }
+#cam .off { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 11px; line-height: 1.7; color: rgba(210, 225, 255, .6); padding: 10px; }
+
+/* ---------- 左下按钮 ---------- */
+#dock { position: fixed; left: 22px; bottom: 22px; display: flex; gap: 8px; }
+.btn { height: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--line); background: var(--glass);
+  color: #e6eeff; font-size: 12px; letter-spacing: 1px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transition: background .25s, border-color .25s; }
+.btn:hover { background: rgba(246, 216, 138, .18); border-color: rgba(246, 216, 138, .5); }
+
+/* ---------- 中央提示 ---------- */
+#toast { position: fixed; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.9); pointer-events: none; text-align: center;
+  opacity: 0; transition: opacity .35s, transform .5s cubic-bezier(.2, 1.6, .4, 1); }
+#toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#toast .e { font-size: 46px; filter: drop-shadow(0 0 16px rgba(255, 220, 150, .8)); }
+#toast .t { margin-top: 4px; font-size: 16px; letter-spacing: 6px; color: #fff; text-shadow: 0 0 14px rgba(150, 190, 255, .9); }
+
+/* ---------- 开场 ---------- */
+#intro { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20;
+  background: radial-gradient(ellipse at 50% 60%, rgba(20, 35, 80, .55), rgba(2, 3, 10, .96) 70%); transition: opacity 1.2s; }
+#intro.hide { opacity: 0; pointer-events: none; }
+#intro .box { text-align: center; }
+#intro .big { font-family: "GreatVibes", cursive; font-size: 88px; color: #fff; text-shadow: 0 0 30px rgba(150, 190, 255, .7); }
+#intro .sub { margin-top: 6px; font-size: 14px; letter-spacing: 6px; color: rgba(215, 228, 255, .7); }
+#startBtn { margin-top: 36px; padding: 14px 42px; border-radius: 30px; border: 1px solid rgba(246, 216, 138, .6);
+  background: linear-gradient(180deg, rgba(246, 216, 138, .22), rgba(246, 216, 138, .05)); color: #fff6dc; font-size: 15px; letter-spacing: 6px;
+  cursor: pointer; box-shadow: 0 0 30px rgba(246, 216, 138, .25), inset 0 0 20px rgba(246, 216, 138, .1); animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { box-shadow: 0 0 50px rgba(246, 216, 138, .45), inset 0 0 26px rgba(246, 216, 138, .2); } }
+#intro .tip { margin-top: 18px; font-size: 11px; color: rgba(200, 215, 255, .45); letter-spacing: 1px; line-height: 1.8; }
+#loading { margin-top: 14px; font-size: 11px; color: rgba(200, 215, 255, .5); height: 14px; }
+
+/* ---------- 设置面板 ---------- */
+#panel { position: fixed; left: 22px; bottom: 68px; width: 300px; max-height: calc(100vh - 120px); overflow: auto;
+  padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: rgba(10, 16, 38, .78);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); display: none; z-index: 10; }
+#panel.open { display: block; }
+#panel h3 { font-size: 13px; letter-spacing: 2px; color: var(--gold); margin-bottom: 12px; }
+#panel label { display: block; font-size: 11px; color: rgba(210, 225, 255, .6); margin: 10px 0 5px; letter-spacing: 1px; }
+#panel input[type=text], #panel select { width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .05); color: #fff; font-size: 13px; outline: none; }
+#panel select option { background: #0b1230; }
+#panel .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+#panel .row .btn { flex: 1; }
+#thumbs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 8px; }
+#thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+#panel .note { font-size: 10px; color: rgba(200, 215, 255, .4); margin-top: 10px; line-height: 1.6; }
+#file { display: none; }
+#btnShow { position: fixed; left: 22px; bottom: 22px; display: none; opacity: .28; z-index: 30; transition: opacity .3s; }
+#btnShow:hover { opacity: 1; }
+body.clean #btnShow { display: block; }
+body.clean.idle #btnShow { opacity: 0; }
+body.clean.idle { cursor: none; }
+@media (max-height: 820px) { #guide { top: 22px; transform: none; } #guide .g small { display: none; } }
+@media (max-width: 900px), (max-height: 560px) { #guide { display: none; } #title h1 { font-size: 44px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./lib/three/three.module.js",
+  "three/addons/": "./lib/three/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="title" class="ui">
+  <h1 id="titleText">Merry Christmas</h1>
+  <div class="to" id="toText"></div>
+  <div class="wish" id="wishText"></div>
+  <div id="countdown"></div>
+</div>
+
+<div id="guide" class="ui">
+  <h3 id="guideTitle">手势魔法 · 右手</h3>
+  <div class="g" data-g="fist"><i>✊</i><div>握拳<small>星辰聚成圣诞树</small></div><kbd>1</kbd></div>
+  <div class="g" data-g="open"><i>🖐</i><div>张开手掌<small>炸成旋转星河 · 移动转视角</small></div><kbd>2</kbd></div>
+  <div class="g" data-g="pinch"><i>🤏</i><div>捏合<small>抓一张回忆照片</small></div><kbd>P</kbd></div>
+  <div class="g" data-g="point"><i>☝️</i><div>食指<small>魔法棒 · 拨动星尘</small></div><kbd>鼠标</kbd></div>
+  <div class="g" data-g="victory"><i>✌️</i><div>比耶<small>星尘写出祝福</small></div><kbd>3</kbd></div>
+  <div class="g" data-g="heart"><i>🫰</i><div>比心<small>拇指食指交叉 · 星河变爱心</small></div><kbd>4</kbd></div>
+  <div class="g" data-g="thumb"><i>👍</i><div>点赞<small>放烟花</small></div><kbd>5</kbd></div>
+</div>
+
+<div id="cam" class="ui">
+  <div class="view">
+    <video id="video" playsinline muted></video>
+    <canvas id="handCanvas" width="320" height="240"></canvas>
+    <div class="off" id="camOff">摄像头未开启<br>点「开启手势」，或直接用键盘 / 鼠标</div>
+  </div>
+  <div class="bar"><span><i class="dot" id="camDot"></i><span id="camState">手势未开启</span></span><span id="gestureNow"></span></div>
+</div>
+
+<div id="dock" class="ui">
+  <button class="btn" id="btnPanel">⚙ 定制</button>
+  <button class="btn" id="btnCam">✋ 开启手势</button>
+  <button class="btn" id="btnMusic">♪ 音乐</button>
+  <button class="btn" id="btnClean">隐藏界面 H</button>
+</div>
+
+<div id="panel" class="ui">
+  <h3>定制你的星河圣诞树</h3>
+  <label>大标题（英文花体）</label>
+  <input type="text" id="inTitle" maxlength="24" placeholder="Merry Christmas" />
+  <label>送给谁</label>
+  <input type="text" id="inTo" maxlength="16" placeholder="例如：致 小满" />
+  <label>一句祝福</label>
+  <input type="text" id="inWish" maxlength="30" placeholder="愿你的冬天，有光也有星河" />
+  <label>星尘配色</label>
+  <select id="inTheme">
+    <option value="emerald">翡翠圣诞（经典绿 + 金）</option>
+    <option value="ice">冰晶银河（银白 + 冰蓝）</option>
+    <option value="gold">鎏金星河（香槟金）</option>
+    <option value="aurora">极光幻彩（青紫粉）</option>
+    <option value="rose">玫瑰星云（粉金）</option>
+  </select>
+  <label>手势认哪只手</label>
+  <select id="inHand">
+    <option value="right">只认右手（左手可以拿手机拍）</option>
+    <option value="left">只认左手</option>
+    <option value="any">两只手都认</option>
+  </select>
+  <label>粒子密度（刷新后生效）</label>
+  <select id="inDensity">
+    <option value="0.6">流畅</option>
+    <option value="1" selected>标准</option>
+    <option value="1.6">炸裂（需要好显卡）</option>
+  </select>
+  <label>回忆照片（最多 10 张，存在本机浏览器里）</label>
+  <div class="row">
+    <button class="btn" id="btnAdd">＋ 添加照片</button>
+    <button class="btn" id="btnClear">清空</button>
+  </div>
+  <div id="thumbs"></div>
+  <input type="file" id="file" accept="image/*" multiple />
+  <div class="note">键盘：1 聚树 · 2 星河 · 3 祝福 · 4 爱心 · 5 烟花 · P 照片 · H 隐藏/显示界面 · M 音乐<br>鼠标：拖动旋转 · 滚轮缩放 · 双击放烟花</div>
+</div>
+
+<button class="btn" id="btnShow">显示界面</button>
+
+<div id="toast"><div class="e" id="toastE"></div><div class="t" id="toastT"></div></div>
+
+<div id="intro">
+  <div class="box">
+    <div class="big">Merry Christmas</div>
+    <div class="sub">星 河 圣 诞 树</div>
+    <button id="startBtn">点 亮 星 河</button>
+    <div id="loading">正在准备星尘…</div>
+    <div class="tip">建议用 Chrome · 戴耳机效果更好<br>开启摄像头后用手势操控，画面不会上传，只在本机识别</div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
