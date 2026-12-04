@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#02030a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <title>星河圣诞树 · Galaxy Christmas</title>
 <style>
 @font-face { font-family: "GreatVibes"; src: url("fonts/GreatVibes.woff2") format("woff2"); font-display: block; }
@@ -15,7 +17,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #02030a; color: #e8f0ff;
   font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; user-select: none; }
-#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
 #c:active { cursor: grabbing; }
 
 .ui { transition: opacity .6s ease; }
@@ -26,9 +30,9 @@ body.clean .ui { opacity: 0; pointer-events: none; }
 #title h1 { font-family: "GreatVibes", cursive; font-weight: 400; font-size: 64px; line-height: 1;
   color: #fff; letter-spacing: 1px;
   text-shadow: 0 0 18px rgba(170, 210, 255, .65), 0 0 42px rgba(120, 160, 255, .35);
-  clip-path: inset(0 100% 0 0); }
+  clip-path: inset(-40% 100% -30% 0); }
 #title h1.show { animation: write 2.6s cubic-bezier(.6,.05,.3,1) forwards; }
-@keyframes write { to { clip-path: inset(0 -10% 0 0); } }
+@keyframes write { to { clip-path: inset(-40% -10% -30% 0); } }
 #title .to { margin-top: 10px; font-size: 18px; letter-spacing: 2px; color: var(--gold);
   text-shadow: 0 0 12px rgba(246, 216, 138, .5); opacity: 0; transition: opacity 1.4s 1.2s; }
 #title .wish { margin-top: 6px; font-size: 14px; letter-spacing: 1.5px; color: rgba(220, 232, 255, .78); opacity: 0; transition: opacity 1.4s 1.6s; }
@@ -73,6 +77,7 @@ body.clean .ui { opacity: 0; pointer-events: none; }
 .btn { height: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--line); background: var(--glass);
   color: #e6eeff; font-size: 12px; letter-spacing: 1px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   transition: background .25s, border-color .25s; }
+.btn .sh { display: none; }
 .btn:hover { background: rgba(246, 216, 138, .18); border-color: rgba(246, 216, 138, .5); }
 
 /* ---------- 中央提示 ---------- */
@@ -119,6 +124,59 @@ body.clean.idle #btnShow { opacity: 0; }
 body.clean.idle { cursor: none; }
 @media (max-height: 820px) { #guide { top: 22px; transform: none; } #guide .g small { display: none; } }
 @media (max-width: 900px), (max-height: 560px) { #guide { display: none; } #title h1 { font-size: 44px; } }
+
+/* ---------- 手机：底部模式按钮（电脑上不显示） ---------- */
+#modes { display: none; }
+.mb { flex: 1; min-width: 0; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass);
+  color: #e6eeff; font-size: 19px; line-height: 1; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background .25s, border-color .25s, transform .15s; }
+.mb small { font-size: 10px; letter-spacing: 1px; color: rgba(220, 232, 255, .75); }
+.mb:active { transform: scale(.94); }
+.mb.active { background: linear-gradient(180deg, rgba(246, 216, 138, .32), rgba(246, 216, 138, .08)); border-color: rgba(246, 216, 138, .6); }
+.mb.active small { color: #fff6dc; }
+
+/* ---------- 手机竖屏适配（body.m 由 app.js 判断触屏小屏后加上） ---------- */
+body.m #title { left: 18px; right: 18px; top: calc(16px + env(safe-area-inset-top)); }
+body.m #title h1 { font-size: 42px; }
+body.m #title .to { margin-top: 6px; font-size: 15px; }
+body.m #title .wish { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
+body.m #countdown { margin-top: 10px; gap: 6px; }
+body.m #countdown .cell { min-width: 40px; padding: 5px 4px 3px; border-radius: 8px; }
+body.m #countdown b { font-size: 15px; }
+body.m #countdown span { font-size: 9px; }
+body.m #countdown .lab { font-size: 9px; letter-spacing: 2px; }
+body.m #guide { display: none; }
+body.m #cam { width: 76px; right: 12px; bottom: calc(126px + env(safe-area-inset-bottom)); border-radius: 10px; }
+body.m #cam .bar { padding: 3px 5px; font-size: 9px; justify-content: center; gap: 2px; }
+body.m #cam .bar #camState { display: none; }
+body.m #cam .dot { margin-right: 3px; width: 6px; height: 6px; }
+body.m #gestureNow { font-size: 10px; white-space: nowrap; }
+body.m #cam .off { font-size: 9px; line-height: 1.4; padding: 4px; }
+body.m #cam.min .view { display: none; }
+body.m #modes { display: flex; position: fixed; left: 12px; right: 12px; bottom: calc(62px + env(safe-area-inset-bottom)); gap: 6px; }
+body.m #dock { left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); gap: 6px; }
+body.m #dock .btn { flex: 1; min-width: 0; height: 38px; padding: 0 4px; border-radius: 19px; font-size: 12px; letter-spacing: 0; white-space: nowrap; overflow: hidden; }
+body.m .btn .lg { display: none; }
+body.m .btn .sh { display: inline; }
+body.m #panel { left: 12px; right: 12px; width: auto; bottom: calc(62px + env(safe-area-inset-bottom)); max-height: 62vh; z-index: 25;
+  touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+body.m #panel input[type=text], body.m #panel select { height: 38px; font-size: 16px; }
+body.m #btnShow { left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 38px; opacity: .4; }
+body.m #toast { top: 30%; }
+body.m #toast .e { font-size: 40px; }
+body.m #toast .t { font-size: 14px; letter-spacing: 4px; white-space: nowrap; }
+body.m #intro .big { font-size: 58px; }
+body.m #intro .sub { font-size: 13px; }
+body.m #startBtn { margin-top: 30px; padding: 14px 38px; }
+body.m #intro .tip { padding: 0 24px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.m #title h1 { font-size: 30px; }
+  body.m #title .wish, body.m #countdown { display: none; }
+  body.m #modes { left: auto; right: 12px; bottom: 50%; transform: translateY(50%); flex-direction: column; width: 54px; }
+  body.m .mb { height: 44px; flex: none; }
+  body.m #cam { bottom: calc(62px + env(safe-area-inset-bottom)); right: 78px; }
+  body.m #dock { right: 78px; }
+}
 </style>
 <script type="importmap">
 { "imports": {
@@ -157,11 +215,20 @@ body.clean.idle { cursor: none; }
   <div class="bar"><span><i class="dot" id="camDot"></i><span id="camState">手势未开启</span></span><span id="gestureNow"></span></div>
 </div>
 
+<div id="modes" class="ui">
+  <button class="mb" data-m="tree">🎄<small>聚树</small></button>
+  <button class="mb" data-m="galaxy">🌌<small>星河</small></button>
+  <button class="mb" data-m="photo">🖼<small>照片</small></button>
+  <button class="mb" data-m="text">✌️<small>祝福</small></button>
+  <button class="mb" data-m="heart">💖<small>爱心</small></button>
+  <button class="mb" data-m="fire">🎆<small>烟花</small></button>
+</div>
+
 <div id="dock" class="ui">
-  <button class="btn" id="btnPanel">⚙ 定制</button>
-  <button class="btn" id="btnCam">✋ 开启手势</button>
-  <button class="btn" id="btnMusic">♪ 音乐</button>
-  <button class="btn" id="btnClean">隐藏界面 H</button>
+  <button class="btn" id="btnPanel">⚙<span class="lg"> 定制</span><span class="sh"> 定制</span></button>
+  <button class="btn" id="btnCam">✋<span class="lg"> 开启手势</span><span class="sh"> 手势</span></button>
+  <button class="btn" id="btnMusic">♪<span class="lg"> 音乐</span><span class="sh"> 音乐</span></button>
+  <button class="btn" id="btnClean">🙈<span class="lg"> 隐藏界面 H</span><span class="sh"> 隐藏</span></button>
 </div>
 
 <div id="panel" class="ui">
@@ -199,7 +266,7 @@ body.clean.idle { cursor: none; }
   </div>
   <div id="thumbs"></div>
   <input type="file" id="file" accept="image/*" multiple />
-  <div class="note">键盘：1 聚树 · 2 星河 · 3 祝福 · 4 爱心 · 5 烟花 · P 照片 · H 隐藏/显示界面 · M 音乐<br>鼠标：拖动旋转 · 滚轮缩放 · 双击放烟花</div>
+  <div class="note">手机：单指拖动旋转 · 双指捏合缩放 · 点一下放烟花 · 底部按钮切换形态 · 点右下小窗可收起<br>键盘：1 聚树 · 2 星河 · 3 祝福 · 4 爱心 · 5 烟花 · P 照片 · H 隐藏/显示界面 · M 音乐<br>鼠标：拖动旋转 · 滚轮缩放 · 双击放烟花</div>
 </div>
 
 <button class="btn" id="btnShow">显示界面</button>
@@ -212,7 +279,7 @@ body.clean.idle { cursor: none; }
     <div class="sub">星 河 圣 诞 树</div>
     <button id="startBtn">点 亮 星 河</button>
     <div id="loading">正在准备星尘…</div>
-    <div class="tip">建议用 Chrome · 戴耳机效果更好<br>开启摄像头后用手势操控，画面不会上传，只在本机识别</div>
+    <div class="tip" id="introTip">建议用 Chrome · 戴耳机效果更好<br>开启摄像头后用手势操控，画面不会上传，只在本机识别</div>
   </div>
 </div>
 

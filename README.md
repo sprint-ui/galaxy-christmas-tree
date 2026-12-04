@@ -2,7 +2,7 @@
 
 用手势操控的 3D 粒子圣诞树。几万颗星尘被一条螺旋光带画成圣诞树，张开手掌它就炸成一条旋转的银河，握拳再聚回来。纯前端，一个网页就能跑。
 
-**在线体验 → https://sprint-ui.github.io/galaxy-christmas-tree/**（建议用电脑上的 Chrome，允许摄像头）
+**在线体验 → https://sprint-ui.github.io/galaxy-christmas-tree/**（电脑用 Chrome，手机用 Safari / Chrome，允许摄像头）
 
 ![圣诞树](docs/tree.jpg)
 
@@ -25,6 +25,8 @@
 | 👍 点赞 | 放烟花 |
 
 没有摄像头也能玩：`1`–`5` 切换形态，`P` 看照片，`H` 隐藏界面（录屏用），`M` 音乐，鼠标拖动旋转、滚轮缩放、双击放烟花。
+
+**手机也能玩**：手指拖动旋转、双指捏合缩放、点一下放烟花，底部一排按钮切换聚树 / 星河 / 照片 / 祝福 / 爱心 / 烟花。开了前置摄像头也能用右手手势；右下手势小窗点一下可以收起。微信里打不开摄像头，点右上角 ··· 用浏览器打开就行。
 
 左下「⚙ 定制」可以改标题、送给谁、祝福语、五种配色、粒子密度，还能上传最多 10 张自己的照片（只存在你自己的浏览器里）。
 
@@ -55,4 +57,4 @@ Mac 上也可以双击 `启动圣诞树.command`。更多说明见 [使用说明
 
 ---
 
-**English**: A hand-gesture-controlled 3D particle Christmas tree built with three.js and MediaPipe. Open palm explodes the tree into a spinning galaxy, fist gathers it back, pinch grabs a photo, finger-heart turns it into a heart. Runs fully in the browser, no build step, no upload. Try it at https://sprint-ui.github.io/galaxy-christmas-tree/ or run `python3 serve.py` locally. MIT licensed.
+**English**: A hand-gesture-controlled 3D particle Christmas tree built with three.js and MediaPipe. Open palm explodes the tree into a spinning galaxy, fist gathers it back, pinch grabs a photo, finger-heart turns it into a heart. Runs fully in the browser on desktop and mobile (touch controls + mode buttons), no build step, no upload. Try it at https://sprint-ui.github.io/galaxy-christmas-tree/ or run `python3 serve.py` locally. MIT licensed.

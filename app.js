@@ -21,7 +21,11 @@ const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
 const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 // ============================================================ 设置
-const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: '1', hand: 'right', v: 2 };
+// 手机 / 平板：触屏 + 小屏。手机上用竖屏布局、底部模式按钮、更轻的粒子量
+const IS_MOBILE = (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && Math.min(screen.width, screen.height) < 820;
+const IN_WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+document.body.classList.toggle('m', IS_MOBILE);
+const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: IS_MOBILE ? '0.6' : '1', hand: 'right', v: 2 };
 const settings = Object.assign({}, DEFAULTS, safeJSON(localStorage.getItem('galaxyTree.settings')));
 if (settings.v !== 2) { settings.v = 2; settings.theme = 'emerald'; }
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
@@ -39,7 +43,7 @@ const THEMES = {
 // ============================================================ 渲染器
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const PR = Math.min(window.devicePixelRatio || 1, 2);
+const PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -495,25 +499,41 @@ function applyTheme() {
 applyTheme();
 
 // 文字目标：把祝福写成星尘
+let textPortrait = null;
+function splitTwo(t) {
+  const w = t.split(/\s+/); let best = 1, diff = Infinity;
+  for (let i = 1; i < w.length; i++) { const d = Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length); if (d < diff) { diff = d; best = i; } }
+  return [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+}
 async function buildTextTargets() {
-  const W = 1400, HH = 440;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = HH;
-  const ctx = cv.getContext('2d');
   const title = (settings.title || 'Merry Christmas').trim() || 'Merry Christmas';
   const to = (settings.to || '').trim();
   const cjk = /[^\x00-\xff]/.test(title);
+  // 手机竖屏：英文标题拆成两行写，字更大
+  textPortrait = IS_MOBILE && innerHeight > innerWidth;
+  const lines = textPortrait && !cjk && title.includes(' ') ? splitTwo(title) : [title];
+  const W = lines.length > 1 ? 1000 : 1400, HH = lines.length > 1 ? 640 : 440;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = HH;
+  const ctx = cv.getContext('2d');
   try { await document.fonts.load('160px GreatVibes'); } catch {}
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let fs = cjk ? 150 : 178;
-  ctx.font = cjk ? `700 ${fs}px "PingFang SC", sans-serif` : `${fs}px GreatVibes, cursive`;
-  while (ctx.measureText(title).width > W * 0.92 && fs > 60) { fs -= 8; ctx.font = cjk ? `700 ${fs}px "PingFang SC", sans-serif` : `${fs}px GreatVibes, cursive`; }
-  ctx.fillText(title, W / 2, to ? 165 : 220);
-  if (to) { ctx.font = '600 78px "PingFang SC", sans-serif'; ctx.fillText(to, W / 2, 345); }
+  const setF = () => { ctx.font = cjk ? `700 ${fs}px "PingFang SC", sans-serif` : `${fs}px GreatVibes, cursive`; };
+  setF();
+  while (Math.max(...lines.map((l) => ctx.measureText(l).width)) > W * 0.92 && fs > 60) { fs -= 8; setF(); }
+  if (lines.length > 1) {
+    ctx.fillText(lines[0], W / 2, to ? 140 : 190);
+    ctx.fillText(lines[1], W / 2, to ? 330 : 400);
+    if (to) { ctx.font = '600 78px "PingFang SC", sans-serif'; ctx.fillText(to, W / 2, 530); }
+  } else {
+    ctx.fillText(title, W / 2, to ? 165 : 220);
+    if (to) { ctx.font = '600 78px "PingFang SC", sans-serif'; ctx.fillText(to, W / 2, 345); }
+  }
   const data = ctx.getImageData(0, 0, W, HH).data;
   const pts = [];
   for (let y = 0; y < HH; y += 3) for (let x = 0; x < W; x += 3) if (data[(y * W + x) * 4 + 3] > 120) pts.push(x, y);
   const n = pts.length / 2;
-  const scale = 17 / W;
+  const scale = 17 / 1400;
   for (let i = 0; i < N_MAIN; i++) {
     const j = Math.floor(Math.random() * n) * 2;
     A.text[i * 3] = (pts[j] - W / 2) * scale + (Math.random() - 0.5) * 0.04;
@@ -976,11 +996,12 @@ function onBeat() {
 const MODES = ['tree', 'galaxy', 'text', 'heart'];
 let mode = 'tree';
 const wTarget = [1, 0, 0, 0], wCur = [1, 0, 0, 0];
+// fitW：画面比这个宽高比更窄（手机竖屏）时，镜头往后退，保证左右装得下
 const CAM = {
-  tree:   { dist: 23, el: 0.12, ty: 4.8 },
-  galaxy: { dist: 30, el: 0.62, ty: 0.5 },
-  text:   { dist: 21.5, el: 0.05, ty: 5.2 },
-  heart:  { dist: 21.5, el: 0.05, ty: 5.3 },
+  tree:   { dist: 23, el: 0.12, ty: 4.8, fitW: 1.05 },
+  galaxy: { dist: 30, el: 0.62, ty: 0.5, fitW: 1.2 },
+  text:   { dist: 21.5, el: 0.05, ty: 5.2, fitW: 0.8 },
+  heart:  { dist: 21.5, el: 0.05, ty: 5.3, fitW: 1.2 },
 };
 const cam = { az: 0, userAz: 0, userEl: 0, handAz: 0, handEl: 0, zoom: 1, handZoom: 1, shake: 0, introDist: 0, introAz: 0, introEl: 0 };
 let bloomKick = 0, flashA = 0, galSpin = 0.05, spinBoost = 0;
@@ -1010,6 +1031,10 @@ function setMode(m, quiet) {
     setTimeout(() => { launch({ pattern: 'heart', x: -6 }); launch({ pattern: 'heart', x: 6 }); }, 700);
   }
   highlightGuide(m === 'tree' ? 'fist' : m === 'galaxy' ? 'open' : m === 'text' ? 'victory' : 'heart');
+  syncModeBar();
+}
+function syncModeBar() {
+  document.querySelectorAll('#modes .mb').forEach((b) => b.classList.toggle('active', b.dataset.m === mode));
 }
 
 // ============================================================ UI
@@ -1082,6 +1107,16 @@ function bindPanel() {
     rebuildPhotos();
   });
   $('btnMusic').onclick = () => toggleMusic();
+  // 手机底部模式按钮
+  document.querySelectorAll('#modes .mb').forEach((b) => b.addEventListener('click', () => {
+    if (!introDone) return;
+    const m = b.dataset.m;
+    if (m === 'photo') focusNext();
+    else if (m === 'fire') { launch(); setTimeout(launch, 250); highlightGuide('thumb'); }
+    else setMode(m);
+  }));
+  // 点右下手势小窗：收起 / 展开画面
+  $('cam').addEventListener('click', () => { if (IS_MOBILE) $('cam').classList.toggle('min'); });
   $('btnClean').onclick = () => setClean(true);
   $('btnShow').onclick = () => setClean(false);
   $('btnCam').onclick = () => { if (!handOn) startHands(); };
@@ -1094,11 +1129,15 @@ addEventListener('mousemove', () => {
 });
 function setClean(on) {
   document.body.classList.toggle('clean', on);
-  if (on) toast('🙈', '按 H 或 Esc 恢复界面');
+  if (on) toast('🙈', IS_MOBILE ? '点左下角恢复界面' : '按 H 或 Esc 恢复界面');
+}
+// 按钮文字：电脑显示长的，手机显示短的
+function setBtn(id, icon, long, short) {
+  $(id).innerHTML = `${icon}<span class="lg"> ${long}</span><span class="sh"> ${short || long}</span>`;
 }
 function toggleMusic() {
   Sound.setMusic(!Sound.musicOn);
-  $('btnMusic').textContent = Sound.musicOn ? '♪ 音乐' : '♪ 静音';
+  setBtn('btnMusic', '♪', Sound.musicOn ? '音乐' : '静音');
 }
 
 // ============================================================ 鼠标 / 键盘
@@ -1114,9 +1153,41 @@ function screenToWorld(nx, ny, out) {
   return raycaster.ray.intersectPlane(plane, out);
 }
 let dragging = false, lastX = 0, lastY = 0;
-canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointerup', () => { dragging = false; });
+// 触屏：单指拖动旋转，双指捏合缩放，轻点放烟花
+const touches = new Map();
+let pinchD0 = 0, pinchZ0 = 1, tapStart = null, lastTouchT = -10;
+const pinchDist = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+function fireAt(cx, cy) {
+  if (!introDone) return;
+  const p = new THREE.Vector3(); screenToWorld(cx / innerWidth, cy / innerHeight, p);
+  launch({ x: p.x, z: p.z - 2, y: Math.max(6, p.y) });
+}
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinchD0 = pinchDist(); pinchZ0 = cam.zoom; dragging = false; tapStart = null; }
+    else if (touches.size === 1) tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (touches.size > 1) return;
+  }
+  dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId);
+});
+const endTouch = (e) => {
+  if (e.pointerType !== 'touch') return;
+  touches.delete(e.pointerId);
+  if (e.type === 'pointerup' && tapStart && touches.size === 0 && performance.now() - tapStart.t < 280 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12) {
+    fireAt(e.clientX, e.clientY); lastTouchT = performance.now();
+  }
+  if (touches.size === 0) tapStart = null;
+  if (touches.size === 1) { const [p] = touches.values(); lastX = p.x; lastY = p.y; dragging = true; }
+};
+canvas.addEventListener('pointerup', (e) => { dragging = false; endTouch(e); });
+canvas.addEventListener('pointercancel', (e) => { dragging = false; endTouch(e); });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { if (pinchD0 > 0) cam.zoom = clamp(pinchZ0 * pinchD0 / Math.max(10, pinchDist()), 0.45, 1.9); return; }
+    if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 12) tapStart = null;
+  }
   if (dragging) {
     cam.userAz -= (e.clientX - lastX) * 0.005;
     cam.userEl = clamp(cam.userEl + (e.clientY - lastY) * 0.003, -0.3, 0.9);
@@ -1128,7 +1199,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('wheel', (e) => { cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * 0.001), 0.45, 1.9); e.preventDefault(); }, { passive: false });
 canvas.addEventListener('dblclick', (e) => {
-  if (!introDone) return;
+  if (!introDone || performance.now() - lastTouchT < 800) return;
   const p = new THREE.Vector3(); screenToWorld(e.clientX / innerWidth, e.clientY / innerHeight, p);
   launch({ x: p.x, z: p.z - 2, y: Math.max(6, p.y) });
 });
@@ -1149,6 +1220,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   updateSizeK();
+  if (IS_MOBILE && textPortrait !== null && textPortrait !== (innerHeight > innerWidth)) buildTextTargets();
 });
 
 // ============================================================ 手势（MediaPipe Hands，本机识别）
@@ -1161,11 +1233,12 @@ function setCamState(txt, cls) { $('camState').textContent = txt; $('camDot').cl
 async function startHands() {
   if (handOn) return;
   handOn = true;
-  $('btnCam').textContent = '✋ 手势开启中';
+  setBtn('btnCam', '✋', '手势开启中', '加载中');
   setCamState('正在加载手势模型…', 'wait');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
     video.srcObject = stream; await video.play();
+    if (video.videoHeight > video.videoWidth) { $('handCanvas').width = 240; $('handCanvas').height = 320; }
     $('camOff').style.display = 'none';
     const { FilesetResolver, HandLandmarker } = await import('./lib/mediapipe/vision_bundle.mjs');
     const fileset = await FilesetResolver.forVisionTasks(new URL('./lib/mediapipe', location.href).href);
@@ -1176,12 +1249,17 @@ async function startHands() {
     try { handLm = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
     catch (e) { console.warn('GPU 手势失败，改用 CPU', e); handLm = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
     setCamState('举起手试试', 'on');
-    $('btnCam').textContent = '✋ 手势已开';
+    setBtn('btnCam', '✋', '手势已开', '已开');
   } catch (err) {
     console.error(err);
     handOn = false;
-    $('btnCam').textContent = '✋ 开启手势';
-    const msg = location.protocol === 'file:' ? '请双击「启动圣诞树.command」打开' : (err && err.name === 'NotAllowedError' ? '摄像头被拒绝，可在地址栏重新允许' : '手势启动失败，用键盘鼠标也能玩');
+    setBtn('btnCam', '✋', '开启手势', '手势');
+    const denied = err && err.name === 'NotAllowedError';
+    const msg = location.protocol === 'file:' ? '请双击「启动圣诞树.command」打开'
+      : IN_WECHAT ? '微信里开不了摄像头<br>点右上角 ··· 用浏览器打开'
+      : IS_MOBILE ? (denied ? '摄像头被拒绝<br>可在设置里允许' : '手势没开成<br>用下面按钮玩')
+      : denied ? '摄像头被拒绝，可在地址栏重新允许' : '手势启动失败，用键盘鼠标也能玩';
+    if (IS_MOBILE) toast('📷', IN_WECHAT ? '微信里开不了摄像头' : '手势没开成，点按钮也能玩');
     setCamState('未开启', '');
     $('camOff').innerHTML = msg;
     $('camOff').style.display = '';
@@ -1216,7 +1294,7 @@ function classify(lm) {
   return { g, scale };
 }
 function drawHands(hands) {
-  const W = 320, Hh = 240;
+  const W = hctx.canvas.width, Hh = hctx.canvas.height;
   hctx.clearRect(0, 0, W, Hh);
   // 在用的那只手画金色，被忽略的手画成淡灰
   for (const { lm, on } of hands) {
@@ -1350,7 +1428,7 @@ function frameLoop(now) {
   } else if (time - gest.lastSeen > 2) {
     cam.handAz = damp(cam.handAz, 0, 1, dt); cam.handEl = damp(cam.handEl, 0, 1, dt); cam.handZoom = damp(cam.handZoom, 1, 1, dt);
   }
-  const aspectK = Math.max(1, 1.45 / camera.aspect);
+  const aspectK = IS_MOBILE ? Math.max(1, blend('fitW') / camera.aspect) : Math.max(1, 1.45 / camera.aspect);
   const dist = (blend('dist') * cam.zoom * cam.handZoom + cam.introDist) * aspectK;
   const el = clamp(blend('el') + cam.userEl + cam.handEl + cam.introEl, -0.25, 1.35);
   const az = cam.userAz + cam.handAz + cam.introAz;
@@ -1480,10 +1558,16 @@ async function boot() {
   await buildTextTargets();
   $('loading').textContent = '';
   requestAnimationFrame((t) => { last = t; frameLoop(t); });
+  if (IS_MOBILE) {
+    $('camOff').innerHTML = IN_WECHAT ? '微信里开不了摄像头<br>点右上角 ··· 用浏览器打开' : '点「手势」<br>开摄像头';
+    $('introTip').innerHTML = (IN_WECHAT ? '微信里开不了摄像头：点右上角 ··· 选「在浏览器打开」<br>' : '手机建议用 Safari / Chrome · 戴耳机效果更好<br>')
+      + '手指拖动旋转 · 双指缩放 · 点一下放烟花<br>开启摄像头后可以用右手手势，画面不上传';
+  }
   $('startBtn').onclick = () => {
     Sound.init();
     $('intro').classList.add('hide');
     startIntro();
+    syncModeBar();
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) setTimeout(startHands, 1200);
   };
   window.__tree = {
