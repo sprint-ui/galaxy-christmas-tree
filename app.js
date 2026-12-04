@@ -25,12 +25,12 @@ const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
 const IS_MOBILE = (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && Math.min(screen.width, screen.height) < 820;
 const IN_WECHAT = /MicroMessenger/i.test(navigator.userAgent);
 document.body.classList.toggle('m', IS_MOBILE);
-const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: IS_MOBILE ? '0.6' : '1', hand: 'right', v: 2 };
+const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: IS_MOBILE ? '0.45' : '1', hand: 'right', v: 2 };
 const settings = Object.assign({}, DEFAULTS, safeJSON(localStorage.getItem('galaxyTree.settings')));
 if (settings.v !== 2) { settings.v = 2; settings.theme = 'emerald'; }
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function saveSettings() { localStorage.setItem('galaxyTree.settings', JSON.stringify(settings)); }
-const DENS = clamp(parseFloat(settings.density) || 1, 0.4, 2);
+const DENS = clamp(parseFloat(settings.density) || 1, 0.3, IS_MOBILE ? 0.6 : 2);  // 手机最多 0.6，防卡
 
 const THEMES = {
   emerald: [[0.1, 0.95, 0.38], [0.02, 0.5, 0.22], [1.0, 0.72, 0.25]],
@@ -43,7 +43,7 @@ const THEMES = {
 // ============================================================ 渲染器
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+let PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2);
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -59,6 +59,7 @@ composer.addPass(new OutputPass());
 
 const U = {  // 共享 uniform
   uTime: { value: 0 },
+  uPR: { value: PR },
   uSizeK: { value: 1 },
 };
 function updateSizeK() {
@@ -70,7 +71,7 @@ const GLSL_NOISE = /* glsl */`
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
+float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<${IS_MOBILE ? 3 : 5};i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
 `;
 
 // ============================================================ 天空：星云 + 极光
@@ -132,7 +133,7 @@ skyGroup.add(sky);
   g.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
   g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
   const m = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uPR: { value: PR } },
+    uniforms: { uTime: U.uTime, uPR: U.uPR },
     vertexShader: /* glsl */`
       attribute float aSize, aPh; attribute vec3 aCol; uniform float uTime, uPR; varying vec3 vC;
       void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv;
@@ -894,12 +895,35 @@ const MEL = [[76,1],[76,1],[76,2],[76,1],[76,1],[76,2],[76,1],[79,1],[72,1.5],[7
   [77,1],[77,1],[77,1],[77,1],[77,1],[76,1],[76,1],[76,.5],[76,.5],[79,1],[79,1],[77,1],[74,1],[72,4],[0,4]];
 const BASS = [48, 48, 48, 48, 41, 48, 43, 43, 48, 48, 48, 48, 41, 48, 43, 48, 0];
 const CHORD = { 48: [60, 64, 67], 41: [57, 60, 65], 43: [59, 62, 67] };
+// iPhone：静音键打开时网页声音默认被静音，切到「媒体播放」才响；还要在点按时 resume
+function unlockAudio(ctx) {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  try {  // 老版本 iOS：放一段无声循环音频，把声音通道切成媒体播放
+    const a = document.createElement('audio');
+    a.setAttribute('playsinline', ''); a.loop = true; a.src = silentWav(); a.volume = 0.01;
+    a.play().catch(() => {});
+  } catch {}
+  const resume = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  resume();
+  ['touchend', 'click', 'pointerup', 'keydown'].forEach((t) => addEventListener(t, resume, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+}
+function silentWav() {
+  const n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let bin = ''; const u8 = new Uint8Array(b); for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
 const Sound = {
   ctx: null, musicOn: true,
   init() {
     if (this.ctx) return;
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const ctx = this.ctx = new C();
+    unlockAudio(ctx);
     this.out = ctx.createDynamicsCompressor(); this.out.connect(ctx.destination);
     this.master = this.g(0.85, this.out);
     const rev = ctx.createConvolver(); const len = ctx.sampleRate * 3.2; const ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -1225,32 +1249,63 @@ addEventListener('resize', () => {
 });
 
 // ============================================================ 手势（MediaPipe Hands，本机识别）
-let handOn = false, handLm = null, lastVT = -1;
+let handOn = false, handLm = null;
 const video = $('video'), hctx = $('handCanvas').getContext('2d');
 const HC = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const GNAME = { fist: '✊ 握拳', open: '🖐 张开', pinch: '🤏 捏合', point: '☝️ 魔法棒', victory: '✌️ 比耶', heart: '🫰 比心', thumb: '👍 点赞', none: '…' };
 const gest = { cand: 'none', count: 0, cur: 'none', lastSeen: -10, palm: null, palmPrevX: null, scale: 0.2, thumbT: 0 };
 function setCamState(txt, cls) { $('camState').textContent = txt; $('camDot').className = 'dot ' + (cls || ''); }
+// 带进度下载（手势模型 + 识别引擎约 22MB，国内网络可能要等一会）
+async function fetchProgress(url, onP) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('下载失败 ' + r.status);
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !total) { const b = await r.arrayBuffer(); onP(1); return b; }
+  const reader = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onP(got / total); }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
+}
+function camHint(html) { $('camOff').innerHTML = html; $('camOff').style.display = html ? '' : 'none'; }
+let handDelegate = 'GPU', handErr = 0, handFileset = null, handModel = null;
+const handOpts = (delegate) => ({
+  baseOptions: { modelAssetBuffer: new Uint8Array(handModel), delegate },
+  runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+});
 async function startHands() {
   if (handOn) return;
   handOn = true;
   setBtn('btnCam', '✋', '手势开启中', '加载中');
-  setCamState('正在加载手势模型…', 'wait');
+  setCamState('正在打开摄像头…', 'wait');
+  camHint('正在打开<br>摄像头…');
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
-    video.srcObject = stream; await video.play();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: IS_MOBILE ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } } : { width: 640, height: 480, facingMode: 'user' },
+      audio: false });
+    video.muted = true; video.srcObject = stream; await video.play();
     if (video.videoHeight > video.videoWidth) { $('handCanvas').width = 240; $('handCanvas').height = 320; }
-    $('camOff').style.display = 'none';
+    setCamState('正在加载手势模型…', 'wait');
+    const base = new URL('./lib/', location.href).href;
+    let pW = 0, pM = 0;
+    const show = () => { const pct = Math.round((pW * 14.7 + pM * 7.8) / 22.5 * 100); camHint(`加载手势模型<br>${pct}%`); setCamState(`加载手势模型 ${pct}%`, 'wait'); };
+    show();
+    const [, model] = await Promise.all([
+      fetchProgress(base + 'mediapipe/vision_wasm_internal.wasm', (p) => { pW = p; show(); }),  // 先下好，后面引擎直接读缓存
+      fetchProgress(base + 'hand_landmarker.task', (p) => { pM = p; show(); }),
+    ]);
+    handModel = model;
+    camHint('启动识别…');
     const { FilesetResolver, HandLandmarker } = await import('./lib/mediapipe/vision_bundle.mjs');
-    const fileset = await FilesetResolver.forVisionTasks(new URL('./lib/mediapipe', location.href).href);
-    const opts = (delegate) => ({
-      baseOptions: { modelAssetPath: new URL('./lib/hand_landmarker.task', location.href).href, delegate },
-      runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    try { handLm = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
-    catch (e) { console.warn('GPU 手势失败，改用 CPU', e); handLm = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
+    handFileset = await FilesetResolver.forVisionTasks(base + 'mediapipe');
+    // 手机用 CPU：iPhone 上 GPU 版容易和画面抢显卡、出错
+    handDelegate = IS_MOBILE ? 'CPU' : 'GPU';
+    try { handLm = await HandLandmarker.createFromOptions(handFileset, handOpts(handDelegate)); }
+    catch (e) { console.warn('手势 ' + handDelegate + ' 失败，换一种', e); handDelegate = handDelegate === 'GPU' ? 'CPU' : 'GPU'; handLm = await HandLandmarker.createFromOptions(handFileset, handOpts(handDelegate)); }
+    window.HandLandmarker = HandLandmarker;
+    camHint('');
     setCamState('举起手试试', 'on');
     setBtn('btnCam', '✋', '手势已开', '已开');
+    if (IS_MOBILE) toast('✋', '举 起 右 手 试 试');
   } catch (err) {
     console.error(err);
     handOn = false;
@@ -1258,12 +1313,11 @@ async function startHands() {
     const denied = err && err.name === 'NotAllowedError';
     const msg = location.protocol === 'file:' ? '请双击「启动圣诞树.command」打开'
       : IN_WECHAT ? '微信里开不了摄像头<br>点右上角 ··· 用浏览器打开'
-      : IS_MOBILE ? (denied ? '摄像头被拒绝<br>可在设置里允许' : '手势没开成<br>用下面按钮玩')
+      : IS_MOBILE ? (denied ? '摄像头被拒绝<br>可在设置里允许' : '手势没开成<br>点「手势」重试')
       : denied ? '摄像头被拒绝，可在地址栏重新允许' : '手势启动失败，用键盘鼠标也能玩';
-    if (IS_MOBILE) toast('📷', IN_WECHAT ? '微信里开不了摄像头' : '手势没开成，点按钮也能玩');
+    if (IS_MOBILE) toast('📷', IN_WECHAT ? '微信里开不了摄像头' : denied ? '摄像头被拒绝了' : '手势没开成，点按钮也能玩');
     setCamState('未开启', '');
-    $('camOff').innerHTML = msg;
-    $('camOff').style.display = '';
+    camHint(msg);
   }
 }
 function segCross(a, b, c, d) {
@@ -1313,11 +1367,23 @@ function drawHands(hands) {
   }
   hctx.shadowBlur = 0;
 }
+let handNext = 0, handBusy = false;
 function updateHands(dt) {
-  if (!handLm || video.readyState < 2 || video.currentTime === lastVT) return;
-  lastVT = video.currentTime;
+  if (!handLm || handBusy || video.readyState < 2 || !video.videoWidth) return;
+  const now = performance.now();
+  if (now < handNext) return;
+  handNext = now + (IS_MOBILE ? 66 : 30);  // 手机每秒识别约 15 次，电脑约 30 次
   let res;
-  try { res = handLm.detectForVideo(video, performance.now()); } catch (e) { return; }
+  try { res = handLm.detectForVideo(video, now); handErr = 0; }
+  catch (e) {
+    if (++handErr === 1) console.warn('手势识别出错', e);
+    if (handErr === 15 && handDelegate === 'GPU' && window.HandLandmarker) {  // GPU 一直出错就换 CPU
+      handBusy = true; handDelegate = 'CPU';
+      window.HandLandmarker.createFromOptions(handFileset, handOpts('CPU')).then((h) => { handLm = h; handErr = 0; }).finally(() => { handBusy = false; });
+    }
+    return;
+  }
+
   // 只认指定的那只手（默认右手）。MediaPipe 的左右按「自拍镜像」算，
   // 这里喂的是没镜像的原始画面，所以它说 Left 的其实是你的右手。
   const all = res.landmarks || [];
@@ -1339,7 +1405,9 @@ function updateHands(dt) {
   }
   gest.lastSeen = time;
   const primary = hands[0];
-  const c = classify(primary);
+  // 竖屏摄像头画面：判断手势前把 x 按宽高比换算，手指距离才和电脑横屏一样
+  const ar = (video.videoWidth / video.videoHeight) / (4 / 3);
+  const c = classify(Math.abs(ar - 1) > 0.02 ? primary.map((p) => ({ x: p.x * ar, y: p.y, z: p.z * ar })) : primary);
   const g = c.g;
   gest.scale = c.scale;
   // 掌心（镜像后：手往右，画面往右）
@@ -1402,7 +1470,23 @@ function updateIntro() {
     Sound.chime();
   }
 }
+// 手机自动降分辨率：连续 2 秒低于 40 帧就把像素比往下调一档
+const perf = { t: 0, n: 0 };
+function setPR(v) {
+  PR = v; U.uPR.value = v;
+  renderer.setPixelRatio(v); composer.setPixelRatio(v);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  updateSizeK();
+}
+function adaptPerf(rawDt) {
+  if (!IS_MOBILE || !introDone) return;
+  perf.t += rawDt; perf.n++;
+  if (perf.t < 2) return;
+  const fps = perf.n / perf.t; perf.t = 0; perf.n = 0;
+  if (fps < 40 && PR > 0.76) setPR(Math.max(0.75, PR - 0.25));
+}
 function frameLoop(now) {
+  adaptPerf((now - last) / 1000);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
   U.uTime.value = time;
 
@@ -1510,7 +1594,10 @@ function frameLoop(now) {
     let sc = (0.6 * wn[0] + 2.0 * wn[1] + 1.25 * (wn[2] + wn[3])) * showK;
     if (i === focusIdx) {
       tmpV.copy(camera.position).addScaledVector(fwd, 7.5);
-      tx = tmpV.x; ty = tmpV.y; tz = tmpV.z; sc = 3.3;
+      tx = tmpV.x; ty = tmpV.y; tz = tmpV.z;
+      // 照片宽度最多占屏幕宽的 62%（手机竖屏不会撑爆）
+      const viewW = 2 * 7.5 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+      sc = Math.min(3.3, viewW * 0.62);
     }
     const k = 1 - Math.exp(-dt * (i === focusIdx ? 6 : 3.5));
     p.mesh.position.x += (tx - p.mesh.position.x) * k;

@@ -62,8 +62,8 @@ body.clean .ui { opacity: 0; pointer-events: none; }
 #cam { position: fixed; right: 22px; bottom: 22px; width: 208px; border-radius: 14px; overflow: hidden;
   border: 1px solid var(--line); background: rgba(5, 8, 20, .6); }
 #cam .view { position: relative; width: 100%; aspect-ratio: 4 / 3; }
-#cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-#cam video { opacity: 0; }
+#cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#video { position: fixed; left: 0; bottom: 0; width: 4px; height: 3px; opacity: 0.01; pointer-events: none; z-index: -1; }
 #cam .view { background: radial-gradient(ellipse at 50% 40%, rgba(40, 60, 120, .35), rgba(5, 8, 20, .9)); }
 #cam .bar { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; font-size: 11px; color: rgba(220, 232, 255, .75); }
 #cam .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #666; margin-right: 6px; vertical-align: 0; }
@@ -187,6 +187,8 @@ body.m #intro .tip { padding: 0 24px; }
 </head>
 <body>
 <canvas id="c"></canvas>
+<!-- 摄像头画面：放在小窗外面，收起小窗也不会停；几乎透明，只给手势识别用 -->
+<video id="video" playsinline muted autoplay></video>
 
 <div id="title" class="ui">
   <h1 id="titleText">Merry Christmas</h1>
@@ -208,7 +210,6 @@ body.m #intro .tip { padding: 0 24px; }
 
 <div id="cam" class="ui">
   <div class="view">
-    <video id="video" playsinline muted></video>
     <canvas id="handCanvas" width="320" height="240"></canvas>
     <div class="off" id="camOff">摄像头未开启<br>点「开启手势」，或直接用键盘 / 鼠标</div>
   </div>
@@ -255,6 +256,7 @@ body.m #intro .tip { padding: 0 24px; }
   </select>
   <label>粒子密度（刷新后生效）</label>
   <select id="inDensity">
+    <option value="0.45">省电（手机推荐）</option>
     <option value="0.6">流畅</option>
     <option value="1" selected>标准</option>
     <option value="1.6">炸裂（需要好显卡）</option>
