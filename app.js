@@ -775,6 +775,30 @@ const gifts = [];
 // ============================================================ 回忆照片
 const photoGroup = new THREE.Group();
 scene.add(photoGroup);
+// 捏出来的那张照片改用网页图层显示：不进泛光、按手机原生分辨率画，最清楚
+const photoView = $('photoView');
+let frontPhoto = null;
+function photoLayer(p, front) {
+  if (!!p.front === front) return;
+  p.front = front;
+  p.mesh.visible = !front;
+  if (front) { frontPhoto = p; photoView.replaceChildren(p.mesh.material.map.image); photoView.style.display = 'block'; }
+  else if (frontPhoto === p) { frontPhoto = null; photoView.style.display = 'none'; photoView.replaceChildren(); }
+}
+const pvA = new THREE.Vector3(), pvB = new THREE.Vector3(), pvR = new THREE.Vector3(), pvU = new THREE.Vector3();
+function placePhotoView() {
+  if (!frontPhoto) return;
+  const m = frontPhoto.mesh, sc = m.scale.x;
+  pvR.setFromMatrixColumn(camera.matrixWorld, 0); pvU.setFromMatrixColumn(camera.matrixWorld, 1);
+  pvA.copy(m.position).project(camera);
+  if (pvA.z > 1) { photoView.style.opacity = 0; return; }
+  pvB.copy(m.position).addScaledVector(pvR, 0.5 * sc).project(camera);
+  const cx = (pvA.x + 1) / 2 * innerWidth, cy = (1 - pvA.y) / 2 * innerHeight;
+  const hw = Math.abs(pvB.x - pvA.x) / 2 * innerWidth, hh = hw * 600 / 512;
+  photoView.style.opacity = 1;
+  photoView.style.width = (hw * 2) + 'px'; photoView.style.height = (hh * 2) + 'px';
+  photoView.style.transform = `translate(${cx - hw}px, ${cy - hh}px) rotate(${-(frontPhoto.rz || 0)}rad)`;
+}
 let photos = [];
 let focusIdx = -1;
 let userPhotos = [];
@@ -785,9 +809,10 @@ const DEFAULT_CARDS = [
 ];
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function cardTexture(draw, caption) {
-  const W = 512, Hh = 600;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
-  const ctx = cv.getContext('2d');
+  const W = 512, Hh = 600, Q = IS_MOBILE ? 1.5 : 2;  // 贴图按 2 倍（手机 1.5 倍）画，放大看也清楚
+  const cv = document.createElement('canvas'); cv.width = W * Q; cv.height = Hh * Q;
+  const ctx = cv.getContext('2d'); ctx.scale(Q, Q);
+  ctx.imageSmoothingQuality = 'high';
   roundRect(ctx, 4, 4, W - 8, Hh - 8, 26);
   const gg = ctx.createLinearGradient(0, 0, W, Hh); gg.addColorStop(0, '#fffaf0'); gg.addColorStop(1, '#efe4cf');
   ctx.fillStyle = gg; ctx.fill();
@@ -821,7 +846,8 @@ function imageDraw(img) {
   };
 }
 async function rebuildPhotos() {
-  for (const p of photos) { photoGroup.remove(p.mesh); p.mesh.material.map.dispose(); p.mesh.material.dispose(); }
+  if (frontPhoto) photoLayer(frontPhoto, false);
+  for (const p of photos) { p.mesh.removeFromParent(); p.mesh.material.map.dispose(); p.mesh.material.dispose(); }
   photos = []; focusIdx = -1;
   const geo = new THREE.PlaneGeometry(1, 600 / 512);
   const items = [];
@@ -848,7 +874,7 @@ async function rebuildPhotos() {
 const frameU = { uTime: U.uTime, uSizeK: U.uSizeK, uA: { value: 0 } };
 const frame = (() => {
   const N = 700, p = new Float32Array(N * 3), t = new Float32Array(N);
-  const w = 0.62, h = 0.70;
+  const w = 0.55, h = 0.64;  // 比照片（0.5 × 0.586）稍大一圈，贴着照片边
   for (let i = 0; i < N; i++) {
     const u = i / N; t[i] = u;
     const per = 2 * (w + h) * 2; let d = u * per; let x, y;
@@ -1119,7 +1145,7 @@ function bindPanel() {
     for (const f of files) {
       try {
         const url = URL.createObjectURL(f); const img = new Image(); img.src = url; await img.decode();
-        const k = Math.min(1, 720 / Math.max(img.width, img.height));
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height));
         const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
         cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
         userPhotos.push(cv.toDataURL('image/jpeg', 0.86)); URL.revokeObjectURL(url);
@@ -1595,9 +1621,9 @@ function frameLoop(now) {
     if (i === focusIdx) {
       tmpV.copy(camera.position).addScaledVector(fwd, 7.5);
       tx = tmpV.x; ty = tmpV.y; tz = tmpV.z;
-      // 照片宽度最多占屏幕宽的 62%（手机竖屏不会撑爆）
+      // 照片宽度最多占屏幕宽的 54%（手机竖屏不会撑爆）
       const viewW = 2 * 7.5 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-      sc = Math.min(3.3, viewW * 0.62);
+      sc = Math.min(2.9, viewW * 0.54);
     }
     const k = 1 - Math.exp(-dt * (i === focusIdx ? 6 : 3.5));
     p.mesh.position.x += (tx - p.mesh.position.x) * k;
@@ -1605,8 +1631,10 @@ function frameLoop(now) {
     p.mesh.position.z += (tz - p.mesh.position.z) * k;
     const s = p.mesh.scale.x + (Math.max(sc, 0.001) - p.mesh.scale.x) * k;
     p.mesh.scale.setScalar(s);
+    photoLayer(p, i === focusIdx || (p.front && s > 1.4));  // 飞回去缩小了再放回树上
     p.mesh.quaternion.copy(camera.quaternion);
-    p.mesh.rotateZ(i === focusIdx ? Math.sin(time * 1.2) * 0.03 : p.tilt + Math.sin(time + i) * 0.05);
+    p.rz = i === focusIdx ? Math.sin(time * 1.2) * 0.03 : p.tilt + Math.sin(time + i) * 0.05;
+    p.mesh.rotateZ(p.rz);
     if (i !== focusIdx && wn[1] > 0.01) p.mesh.rotateY(wn[1] * (time * 1.8 + i * 0.9));  // 星河里照片自己也在转
   });
   gifts.forEach((g, i) => {
@@ -1631,6 +1659,7 @@ function frameLoop(now) {
   updateSparks(dt);
 
   composer.render();
+  placePhotoView();
   requestAnimationFrame(frameLoop);
 }
 
