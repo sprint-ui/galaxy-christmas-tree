@@ -18,6 +18,7 @@ let seed = 20261225;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const gauss = () => { let u = 0; while (!u) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * rnd()); };
 const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 // ============================================================ 设置
@@ -25,9 +26,9 @@ const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
 const IS_MOBILE = (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && Math.min(screen.width, screen.height) < 820;
 const IN_WECHAT = /MicroMessenger/i.test(navigator.userAgent);
 document.body.classList.toggle('m', IS_MOBILE);
-const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: IS_MOBILE ? '0.45' : '1', hand: 'right', v: 2 };
+const DEFAULTS = { title: 'Merry Christmas', to: '', wish: '愿你的冬天，有光也有星河', theme: 'emerald', density: IS_MOBILE ? '0.45' : '1', hand: 'right', v: 3 };
 const settings = Object.assign({}, DEFAULTS, safeJSON(localStorage.getItem('galaxyTree.settings')));
-if (settings.v !== 2) { settings.v = 2; settings.theme = 'emerald'; }
+if (settings.v !== 3) { if ((settings.v | 0) < 2) settings.theme = 'emerald'; settings.hand = 'right'; settings.v = 3; }  // v3 修正了左右手，旧的选择作废
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function saveSettings() { localStorage.setItem('galaxyTree.settings', JSON.stringify(settings)); }
 const DENS = clamp(parseFloat(settings.density) || 1, 0.3, IS_MOBILE ? 0.6 : 2);  // 手机最多 0.6，防卡
@@ -897,7 +898,11 @@ const frame = (() => {
 })();
 function focusNext() {
   if (!photos.length) return;
-  focusIdx = (focusIdx + 1) % photos.length;
+  focusPhoto((focusIdx + 1) % photos.length);
+}
+function focusPhoto(i) {
+  if (!photos[i] || i === focusIdx) return;
+  focusIdx = i;
   Sound.chime();
   toast('🤏', '回 忆 浮 现');
   const p = photos[focusIdx].mesh.position;
@@ -1202,7 +1207,25 @@ function screenToWorld(nx, ny, out) {
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, camTarget);
   return raycaster.ray.intersectPlane(plane, out);
 }
-let dragging = false, lastX = 0, lastY = 0;
+let dragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
+const mouse = { x: 0, y: 0 };
+// 屏幕上这一点压着哪张照片（没压着返回 -1）。已经浮在眼前的那张不算
+function hitPhoto(sx, sy) {
+  let best = -1, bd = Infinity;
+  pvR.setFromMatrixColumn(camera.matrixWorld, 0);
+  photos.forEach((p, i) => {
+    const sc = p.mesh.scale.x;
+    if (i === focusIdx || p.front || sc < 0.05) return;
+    pvA.copy(p.mesh.position).project(camera);
+    if (pvA.z > 1) return;
+    pvB.copy(p.mesh.position).addScaledVector(pvR, 0.5 * sc).project(camera);
+    const cx = (pvA.x + 1) / 2 * innerWidth, cy = (1 - pvA.y) / 2 * innerHeight;
+    const hw = Math.max(Math.abs(pvB.x - pvA.x) / 2 * innerWidth * 1.15, 34), hh = Math.max(hw * 600 / 512, 40);
+    const dx = (sx - cx) / hw, dy = (sy - cy) / hh, d = dx * dx + dy * dy;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
 // 触屏：单指拖动旋转，双指捏合缩放，轻点放烟花
 const touches = new Map();
 let pinchD0 = 0, pinchZ0 = 1, tapStart = null, lastTouchT = -10;
@@ -1219,19 +1242,28 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (touches.size === 1) tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (touches.size > 1) return;
   }
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  dragging = true; lastX = downX = e.clientX; lastY = downY = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 const endTouch = (e) => {
   if (e.pointerType !== 'touch') return;
   touches.delete(e.pointerId);
   if (e.type === 'pointerup' && tapStart && touches.size === 0 && performance.now() - tapStart.t < 280 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12) {
-    fireAt(e.clientX, e.clientY); lastTouchT = performance.now();
+    const h = introDone ? hitPhoto(e.clientX, e.clientY) : -1;
+    if (h >= 0) focusPhoto(h); else fireAt(e.clientX, e.clientY);
+    lastTouchT = performance.now();
   }
   if (touches.size === 0) tapStart = null;
   if (touches.size === 1) { const [p] = touches.values(); lastX = p.x; lastY = p.y; dragging = true; }
 };
-canvas.addEventListener('pointerup', (e) => { dragging = false; endTouch(e); });
+canvas.addEventListener('pointerup', (e) => {
+  dragging = false;
+  if (e.pointerType === 'mouse' && introDone && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+    const h = hitPhoto(e.clientX, e.clientY);
+    if (h >= 0) focusPhoto(h);
+  }
+  endTouch(e);
+});
 canvas.addEventListener('pointercancel', (e) => { dragging = false; endTouch(e); });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
@@ -1245,6 +1277,7 @@ canvas.addEventListener('pointermove', (e) => {
     lastX = e.clientX; lastY = e.clientY;
   } else if (introDone) {
     screenToWorld(e.clientX / innerWidth, e.clientY / innerHeight, wand.pos);
+    if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; }
     wand.mouseT = time;
   }
 });
@@ -1276,10 +1309,58 @@ addEventListener('resize', () => {
 
 // ============================================================ 手势（MediaPipe Hands，本机识别）
 let handOn = false, handLm = null;
+const aimEl = $('aim');
 const video = $('video'), hctx = $('handCanvas').getContext('2d');
 const HC = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const GNAME = { fist: '✊ 握拳', open: '🖐 张开', pinch: '🤏 捏合', point: '☝️ 魔法棒', victory: '✌️ 比耶', heart: '🫰 比心', thumb: '👍 点赞', none: '…' };
-const gest = { cand: 'none', count: 0, cur: 'none', lastSeen: -10, palm: null, palmPrevX: null, scale: 0.2, thumbT: 0 };
+const gest = { cand: 'none', count: 0, cur: 'none', lastSeen: -10, palm: null, scale: 0.2, thumbT: 0 };
+// 魔法棒光标（屏幕 0~1 坐标）。摄像头中间一块就能指满整个屏幕，手不用伸到画面边上
+const AIM_GAIN = IS_MOBILE ? 1.2 : 1.4;
+const aim = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, handT: -10, pinch: false };
+let hoverNow = -1, hoverIdx = -1, hoverT = -10;  // hoverNow 这一帧指着的；hoverIdx 多留 0.6 秒，给「指着→捏」过渡用
+// 张开手掌时，星河跟着手转：拧手腕（像转旋钮）、手在空中画圈、手掌往左右侧过去
+const spin = { on: false, t: 0, roll: 0, cx: 0, cy: 0, phi: null, pend: 0, vel: 0, yawS: 0, yawV: 0 };
+function trackSpin(lm, world, arV, scale) {
+  const X = (k) => (1 - lm[k].x) * arV, Y = (k) => lm[k].y;  // 镜像后：和你自己看到的方向一致
+  const roll = Math.atan2(Y(9) - Y(0), X(9) - X(0));
+  const cx = (X(0) + X(5) + X(17)) / 3, cy = (Y(0) + Y(5) + Y(17)) / 3;
+  if (!spin.on) {
+    Object.assign(spin, { on: true, t: time, roll, cx, cy, phi: null, vel: 0, yawS: 0, yawV: 0 });
+    return;
+  }
+  const ddt = Math.max(1 / 60, time - spin.t); spin.t = time;
+  let d = 0;
+  // ① 拧手腕：手掌在画面里转了多少，星河跟着转（放大 1.6 倍，转半圈不用拧到底）
+  const dr = wrapA(roll - spin.roll) * 0.6;
+  spin.roll = wrapA(spin.roll + dr);
+  if (Math.abs(dr) > 0.006) d += dr * 1.6;
+  // ② 手画圈：围着手最近一段时间的中心转了多少角度，星河就转多少
+  const k = 1 - Math.exp(-ddt / 0.9);
+  spin.cx += (cx - spin.cx) * k; spin.cy += (cy - spin.cy) * k;
+  const rx = cx - spin.cx, ry = cy - spin.cy;
+  if (Math.hypot(rx, ry) > Math.max(0.03, scale * 0.3)) {
+    const phi = Math.atan2(ry, rx);
+    if (spin.phi !== null) { const dp = wrapA(phi - spin.phi); if (Math.abs(dp) < 1.2) d += dp; }
+    spin.phi = phi;
+  } else spin.phi = null;
+  // ③ 手掌侧过去（不再正对镜头）：往哪边侧，星河就往哪边一直转，侧得越多转得越快
+  if (world) {
+    const [iL, iR] = X(5) < X(17) ? [5, 17] : [17, 5];
+    const dz = world[iL].z - world[iR].z;
+    const span = Math.hypot(world[5].x - world[17].x, world[5].y - world[17].y, dz) + 1e-6;
+    spin.yawS += (dz / span - spin.yawS) * 0.4;
+    const a = Math.abs(spin.yawS);
+    spin.yawV = a > 0.38 ? -Math.sign(spin.yawS) * Math.min(1, (a - 0.38) / 0.4) * 2.4 : 0;
+  }
+  spin.pend += d;
+  spin.vel = lerp(spin.vel, d / ddt, 0.35);
+}
+function endSpin() {
+  if (!spin.on) return;
+  spin.on = false; spin.phi = null; spin.yawV = 0;
+  if (Math.abs(spin.vel) > 0.8) spinBoost = clamp(-spin.vel * 0.7, -2.5, 2.5);  // 甩一下松手，星河带着惯性继续转
+  spin.vel = 0;
+}
 function setCamState(txt, cls) { $('camState').textContent = txt; $('camDot').className = 'dot ' + (cls || ''); }
 // 带进度下载（手势模型 + 识别引擎约 22MB，国内网络可能要等一会）
 async function fetchProgress(url, onP) {
@@ -1409,24 +1490,27 @@ function updateHands(dt) {
     }
     return;
   }
-
-  // 只认指定的那只手（默认右手）。MediaPipe 的左右按「自拍镜像」算，
-  // 这里喂的是没镜像的原始画面，所以它说 Left 的其实是你的右手。
+  processHands(res, dt);
+}
+function processHands(res, dt) {
+  // 只认指定的那只手（默认右手）。
+  // 实测：喂没镜像的原始画面时，MediaPipe 说 Left 就是你的左手、Right 就是右手（之前反过来，右手没反应）。
   const all = res.landmarks || [];
   const hd = res.handedness || res.handednesses || [];
   const want = settings.hand || 'right';
   const tagged = all.map((lm, i) => {
     const cat = (hd[i] && hd[i][0]) || {};
-    const side = cat.categoryName === 'Left' ? 'right' : cat.categoryName === 'Right' ? 'left' : '?';
-    return { lm, side, score: cat.score || 0 };
+    const side = cat.categoryName === 'Left' ? 'left' : cat.categoryName === 'Right' ? 'right' : '?';
+    return { lm, side, score: cat.score || 0, world: (res.worldLandmarks || [])[i] };
   });
   const usable = want === 'any' ? tagged : tagged.filter((h) => h.side === want).sort((a, b) => b.score - a.score);
   const hands = usable.map((h) => h.lm);
+  const world = usable.length ? usable[0].world : null;
   drawHands(tagged.map((h) => ({ lm: h.lm, on: usable.length > 0 && h.lm === hands[0] })));
   if (!hands.length) {
     if (tagged.length) $('gestureNow').textContent = want === 'right' ? '只认右手' : want === 'left' ? '只认左手' : '';
     if (time - gest.lastSeen > 0.4) { gest.cur = 'none'; gest.cand = 'none'; gest.count = 0; $('gestureNow').textContent = ''; }
-    gest.palmPrevX = null;
+    endSpin();
     return;
   }
   gest.lastSeen = time;
@@ -1439,15 +1523,17 @@ function updateHands(dt) {
   // 掌心（镜像后：手往右，画面往右）
   const px = 1 - (primary[0].x + primary[5].x + primary[17].x) / 3, py = (primary[0].y + primary[5].y + primary[17].y) / 3;
   gest.palm = { x: px, y: py };
-  if (gest.palmPrevX != null && g === 'open' && mode === 'galaxy') {
-    const vx = (px - gest.palmPrevX) / Math.max(dt, 1 / 60);
-    if (Math.abs(vx) > 2.2) spinBoost = clamp(spinBoost - Math.sign(vx) * 0.08, -1.2, 1.2);
-  }
-  gest.palmPrevX = px;
-  // 食指尖 → 魔法棒
-  if (g === 'point') {
-    screenToWorld(1 - primary[8].x, primary[8].y, wand.pos);
-    wand.handT = time;
+  // 张开手掌 + 星河：星河跟着手转
+  if (g === 'open' && mode === 'galaxy' && introDone) trackSpin(primary, world, (video.videoWidth / video.videoHeight) || 4 / 3, c.scale);
+  else if (g !== 'none') endSpin();
+  // 食指尖 → 魔法棒光标；捏的时候用两指中间，捏下去光标不跳
+  if (g === 'point' || g === 'pinch') {
+    const tx = g === 'point' ? primary[8].x : (primary[4].x + primary[8].x) / 2;
+    const ty = g === 'point' ? primary[8].y : (primary[4].y + primary[8].y) / 2;
+    aim.tx = clamp(0.5 + (0.5 - tx) * AIM_GAIN, 0, 1);
+    aim.ty = clamp(0.5 + (ty - 0.5) * AIM_GAIN, 0, 1);
+    if (time - aim.handT > 0.5) { aim.x = aim.tx; aim.y = aim.ty; }  // 刚伸出来：光标直接到位
+    aim.handT = time; aim.pinch = g === 'pinch';
   }
   // 防抖：连续 4 帧一致才算
   if (g === gest.cand) gest.count++; else { gest.cand = g; gest.count = 1; }
@@ -1455,17 +1541,23 @@ function updateHands(dt) {
     gest.cur = g;
     onGesture(g);
   }
-  $('gestureNow').textContent = GNAME[gest.cur] || '';
+  $('gestureNow').textContent = (GNAME[gest.cur] || '') + (spin.on && (Math.abs(spin.vel) > 0.4 || spin.yawV) ? ' · 跟手转' : '');
 }
 function onGesture(g) {
   if (g === 'none') return;
   highlightGuide(g);
   if (!introDone) return;
   if (g === 'fist') setMode('tree');
-  else if (g === 'open') setMode('galaxy');
+  else if (g === 'open') {  // 张开手：照片放回星河
+    if (focusIdx >= 0) { unfocus(); if (mode === 'galaxy') toast('🖐', '照 片 回 到 星 河'); }
+    setMode('galaxy');
+  }
   else if (g === 'victory') setMode('text');
   else if (g === 'heart') setMode('heart');
-  else if (g === 'pinch') focusNext();
+  else if (g === 'pinch') {  // 食指指着哪张，捏一下就看哪张；没指着就按顺序来一张
+    const h = time - hoverT < 0.6 ? hoverIdx : -1;
+    if (h >= 0) focusPhoto(h); else focusNext();
+  }
   else if (g === 'thumb') { launch(); gest.thumbT = time; }
 }
 
@@ -1531,14 +1623,10 @@ function frameLoop(now) {
   const wn = wCur.map((v) => v / ws);
   const blend = (key) => MODES.reduce((s, m, i) => s + CAM[m][key] * wn[i], 0);
 
-  // 手掌控制视角（张开手掌时）
-  if (gest.cur === 'open' && gest.palm) {
-    cam.handAz = damp(cam.handAz, (gest.palm.x - 0.5) * 2.4, 3, dt);
-    cam.handEl = damp(cam.handEl, (0.5 - gest.palm.y) * 0.9, 3, dt);
-    cam.handZoom = damp(cam.handZoom, clamp(0.2 / gest.scale, 0.65, 1.35), 2, dt);
-  } else if (time - gest.lastSeen > 2) {
-    cam.handAz = damp(cam.handAz, 0, 1, dt); cam.handEl = damp(cam.handEl, 0, 1, dt); cam.handZoom = damp(cam.handZoom, 1, 1, dt);
-  }
+  // 张开手掌：手靠近镜头 = 拉近。左右上下的移动现在交给「星河跟手转」，视角不跟着晃
+  if (gest.cur === 'open' && gest.palm) cam.handZoom = damp(cam.handZoom, clamp(0.2 / gest.scale, 0.65, 1.35), 2, dt);
+  else if (time - gest.lastSeen > 2) cam.handZoom = damp(cam.handZoom, 1, 1, dt);
+  cam.handAz = damp(cam.handAz, 0, 1, dt); cam.handEl = damp(cam.handEl, 0, 1, dt);
   const aspectK = IS_MOBILE ? Math.max(1, blend('fitW') / camera.aspect) : Math.max(1, 1.45 / camera.aspect);
   const dist = (blend('dist') * cam.zoom * cam.handZoom + cam.introDist) * aspectK;
   const el = clamp(blend('el') + cam.userEl + cam.handEl + cam.introEl, -0.25, 1.35);
@@ -1556,10 +1644,32 @@ function frameLoop(now) {
   // 旋转
   mainU.uRot.value += dt * 0.22;
   spinBoost = damp(spinBoost, 0, 0.6, dt);
-  galSpin = damp(galSpin, mode === 'galaxy' ? 0.5 : 0.045, 1.5, dt);
+  const handAim = introDone && time - aim.handT < 0.35;
+  // 平时星河慢慢转；手在转它时自己转得更慢，好跟手；伸食指指照片时几乎停下，好瞄
+  galSpin = damp(galSpin, handAim ? 0.05 : mode === 'galaxy' ? (spin.on ? 0.25 : 0.5) : 0.045, 1.5, dt);
   galaxyU.uAngle.value -= dt * (galSpin + spinBoost);
+  const take = spin.pend * (1 - Math.exp(-dt * 18));  // 识别 30 次/秒，这里摊到每一帧，转起来不一顿一顿
+  spin.pend -= take;
+  galaxyU.uAngle.value += take + spin.yawV * dt;
   galaxyU.uBoost.value = damp(galaxyU.uBoost.value, mode === 'galaxy' ? 1 : 0, 2, dt);
   groundU.uGlow.value = damp(groundU.uGlow.value, mode === 'tree' ? 1 : 0.4, 2, dt);
+
+  // 魔法棒光标：指到哪张照片，那张亮起来放大，捏一下就看它
+  if (handAim) {
+    const ka = 1 - Math.exp(-dt * 16);
+    aim.x += (aim.tx - aim.x) * ka; aim.y += (aim.ty - aim.y) * ka;
+    if (gest.cur === 'point') { screenToWorld(aim.x, aim.y, wand.pos); wand.handT = time; }
+  }
+  const mouseAim = !handAim && introDone && !dragging && time - wand.mouseT < 0.5;
+  hoverNow = handAim ? hitPhoto(aim.x * innerWidth, aim.y * innerHeight) : mouseAim ? hitPhoto(mouse.x, mouse.y) : -1;
+  if (hoverNow >= 0) { hoverIdx = hoverNow; hoverT = time; }
+  aimEl.style.opacity = handAim ? 1 : 0;
+  if (handAim) {
+    aimEl.style.transform = `translate(${aim.x * innerWidth}px, ${aim.y * innerHeight}px)`;
+    aimEl.classList.toggle('hover', hoverNow >= 0);
+    aimEl.classList.toggle('pinch', aim.pinch);
+  }
+  canvas.style.cursor = mouseAim && hoverNow >= 0 ? 'pointer' : '';
 
   // 魔法棒
   wand.active = introDone && (gest.cur === 'point' && time - wand.handT < 0.4 || (!dragging && time - wand.mouseT < 0.5));
@@ -1618,6 +1728,11 @@ function frameLoop(now) {
     let ty = pTree[1] * wn[0] + pGal[1] * wn[1] + pRing[1] * (wn[2] + wn[3]);
     let tz = pTree[2] * wn[0] + pGal[2] * wn[1] + pRing[2] * (wn[2] + wn[3]);
     let sc = (0.6 * wn[0] + 2.0 * wn[1] + 1.25 * (wn[2] + wn[3])) * showK;
+    p.hv = damp(p.hv || 0, i === hoverNow ? 1 : 0, 10, dt);  // 被魔法棒指着：放大、变亮、停止自转
+    sc *= 1 + 0.35 * p.hv;
+    p.mesh.material.color.setScalar(0.52 + 0.43 * p.hv);
+    p.spin = (p.spin || 0) + dt * 1.8 * (1 - p.hv);
+    if (p.hv > 0.01) p.spin = damp(p.spin, Math.round((p.spin + i * 0.9) / TAU) * TAU - i * 0.9, 8 * p.hv, dt);  // 转回正面
     if (i === focusIdx) {
       tmpV.copy(camera.position).addScaledVector(fwd, 7.5);
       tx = tmpV.x; ty = tmpV.y; tz = tmpV.z;
@@ -1635,7 +1750,7 @@ function frameLoop(now) {
     p.mesh.quaternion.copy(camera.quaternion);
     p.rz = i === focusIdx ? Math.sin(time * 1.2) * 0.03 : p.tilt + Math.sin(time + i) * 0.05;
     p.mesh.rotateZ(p.rz);
-    if (i !== focusIdx && wn[1] > 0.01) p.mesh.rotateY(wn[1] * (time * 1.8 + i * 0.9));  // 星河里照片自己也在转
+    if (i !== focusIdx && wn[1] > 0.01) p.mesh.rotateY(wn[1] * (p.spin + i * 0.9));  // 星河里照片自己也在转
   });
   gifts.forEach((g, i) => {
     const u = g.userData;
@@ -1650,8 +1765,9 @@ function frameLoop(now) {
     g.scale.setScalar(Math.max(0.001, g.scale.x + (sc - g.scale.x) * k));
     g.rotation.set(wn[1] * time * (0.9 + i * 0.07), u.yaw + wn[1] * time * 1.3, wn[1] * time * 0.6);
   });
-  const fp = focusIdx >= 0 ? photos[focusIdx] : null;
-  frameU.uA.value = damp(frameU.uA.value, fp ? 1 : 0, 5, dt);
+  // 金色星尘框：浮在眼前的那张全亮；被指着的那张也套一圈淡的
+  const fp = focusIdx >= 0 ? photos[focusIdx] : hoverNow >= 0 ? photos[hoverNow] : null;
+  frameU.uA.value = damp(frameU.uA.value, fp ? (focusIdx >= 0 ? 1 : 0.7) : 0, 5, dt);
   if (fp) { frame.position.copy(fp.mesh.position); frame.quaternion.copy(fp.mesh.quaternion); frame.scale.setScalar(fp.mesh.scale.x); }
 
   updateRockets(dt);
@@ -1691,6 +1807,6 @@ async function boot() {
     scene, galaxyU, mainU, bloom, setMode,
     skipIntro() { if (introStart === null) $('startBtn').click(); introStart = time - INTRO_DUR - 0.01; },
     snap() { for (let i = 0; i < 4; i++) wCur[i] = wTarget[i]; },
-    fps() { return new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); }); }, launch, focusNext, get mode() { return mode; }, get introDone() { return introDone; } };
+    fps() { return new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); }); }, launch, focusNext, processHands, hitPhoto, get photos() { return photos; }, get focusIdx() { return focusIdx; }, get uAngle() { return galaxyU.uAngle.value; }, get spin() { return spin; }, get time() { return time; }, get mode() { return mode; }, get introDone() { return introDone; } };
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = '启动出错：' + e.message; });

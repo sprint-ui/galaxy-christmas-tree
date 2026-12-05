@@ -25,6 +25,16 @@ button { touch-action: manipulation; }
 #photoView { position: fixed; left: 0; top: 0; display: none; pointer-events: none; transform-origin: 50% 50%; will-change: transform;
   filter: drop-shadow(0 0 22px rgba(255, 214, 140, .45)) drop-shadow(0 6px 18px rgba(0, 0, 0, .5)); }
 #photoView canvas { display: block; width: 100%; height: 100%; }
+/* 魔法棒光标：伸食指时出现，指到照片变大并提示「捏一下」 */
+#aim { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .25s ease; will-change: transform; }
+#aim i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(246, 216, 138, .95);
+  box-shadow: 0 0 12px rgba(246, 216, 138, .8), inset 0 0 8px rgba(246, 216, 138, .45); transition: all .18s ease; }
+#aim i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff; }
+#aim span { position: absolute; left: 22px; top: -32px; white-space: nowrap; font-size: 12px; letter-spacing: 2px; color: #fff3d0;
+  text-shadow: 0 0 8px rgba(246, 216, 138, .9); opacity: 0; transition: opacity .2s ease; }
+#aim.hover i { left: -17px; top: -17px; width: 34px; height: 34px; border-color: #fff; }
+#aim.hover span { opacity: 1; }
+#aim.pinch i { transform: scale(.55); }
 
 .ui { transition: opacity .6s ease; }
 body.clean .ui { opacity: 0; pointer-events: none; }
@@ -192,6 +202,7 @@ body.m #intro .tip { padding: 0 24px; }
 <body>
 <canvas id="c"></canvas>
 <div id="photoView"></div>
+<div id="aim"><i></i><span>🤏 捏一下</span></div>
 <!-- 摄像头画面：放在小窗外面，收起小窗也不会停；几乎透明，只给手势识别用 -->
 <video id="video" playsinline muted autoplay></video>
 
@@ -205,9 +216,9 @@ body.m #intro .tip { padding: 0 24px; }
 <div id="guide" class="ui">
   <h3 id="guideTitle">手势魔法 · 右手</h3>
   <div class="g" data-g="fist"><i>✊</i><div>握拳<small>星辰聚成圣诞树</small></div><kbd>1</kbd></div>
-  <div class="g" data-g="open"><i>🖐</i><div>张开手掌<small>炸成旋转星河 · 移动转视角</small></div><kbd>2</kbd></div>
-  <div class="g" data-g="pinch"><i>🤏</i><div>捏合<small>抓一张回忆照片</small></div><kbd>P</kbd></div>
-  <div class="g" data-g="point"><i>☝️</i><div>食指<small>魔法棒 · 拨动星尘</small></div><kbd>鼠标</kbd></div>
+  <div class="g" data-g="open"><i>🖐</i><div>张开手掌<small>炸成星河 · 拧手 / 画圈带着转</small></div><kbd>2</kbd></div>
+  <div class="g" data-g="pinch"><i>🤏</i><div>捏合<small>指着照片捏 · 张手放回</small></div><kbd>P</kbd></div>
+  <div class="g" data-g="point"><i>☝️</i><div>食指<small>魔法棒光标 · 指照片</small></div><kbd>鼠标</kbd></div>
   <div class="g" data-g="victory"><i>✌️</i><div>比耶<small>星尘写出祝福</small></div><kbd>3</kbd></div>
   <div class="g" data-g="heart"><i>🫰</i><div>比心<small>拇指食指交叉 · 星河变爱心</small></div><kbd>4</kbd></div>
   <div class="g" data-g="thumb"><i>👍</i><div>点赞<small>放烟花</small></div><kbd>5</kbd></div>
